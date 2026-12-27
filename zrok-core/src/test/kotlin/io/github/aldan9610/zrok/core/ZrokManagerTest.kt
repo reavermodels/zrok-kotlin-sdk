@@ -56,6 +56,8 @@ class ZrokManagerTest {
         assertTrue(req.body.contains("\"backendMode\":\"proxy\""))
         assertTrue(req.body.contains("\"target\":\"http://127.0.0.1:8080\""))
         assertTrue(req.body.contains("\"authScheme\":\"none\""))
+        // Igual que el CLI oficial: cerrado salvo que se pida lo contrario.
+        assertTrue(req.body.contains("\"permissionMode\":\"closed\""))
 
         assertEquals("abc123", share.token)
         assertEquals(listOf("https://abc123.share.zrok.io"), share.frontendEndpoints)
@@ -209,6 +211,48 @@ class ZrokManagerTest {
         val sinEntorno = ZrokManager(env)
         assertThrows(ZrokNotEnabledException::class.java) {
             runBlocking { sinEntorno.createProxyShare("http://127.0.0.1:8080") }
+        }
+        Unit
+    }
+
+    @Test
+    fun `ShareOptions con permissionMode open se envia tal cual`(): Unit = runBlocking {
+        respondShare()
+
+        manager.createProxyShare(
+            "http://127.0.0.1:8080",
+            options = io.github.aldan9610.zrok.core.model.ShareOptions(
+                permissionMode = io.github.aldan9610.zrok.core.model.SharePermission.OPEN,
+            ),
+        )
+
+        val req = server.recorded.single()
+        assertTrue(req.body.contains("\"permissionMode\":\"open\""))
+        Unit
+    }
+
+    @Test
+    fun `createSocksShare siempre crea un share privado`(): Unit = runBlocking {
+        respondShare()
+
+        val share = manager.createSocksShare()
+
+        val req = server.recorded.single()
+        assertTrue(req.body.contains("\"backendMode\":\"socks\""))
+        assertTrue(req.body.contains("\"shareMode\":\"private\""))
+        assertEquals(ShareMode.PRIVATE, share.shareMode)
+        Unit
+    }
+
+    @Test
+    fun `createShare rechaza backends no HTTP en publico`(): Unit = runBlocking {
+        for (mode in listOf(BackendMode.TCP_TUNNEL, BackendMode.UDP_TUNNEL, BackendMode.SOCKS)) {
+            val ex = assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    manager.createShare(mode, "127.0.0.1:5432", ShareMode.PUBLIC)
+                }
+            }
+            assertTrue(ex.message!!.contains("no se puede compartir en público"))
         }
         Unit
     }

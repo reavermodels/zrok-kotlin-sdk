@@ -84,23 +84,23 @@ class ZrokManager internal constructor(
 
     /**
      * Crea un share de backend `socks`: expone un proxy SOCKS5 cuya salida es la
-     * red del host que comparte. Un cliente remoto (un navegador) que use el
-     * endpoint del share como proxy SOCKS5 navega con la IP de este host.
+     * red del host que comparte. Un cliente remoto que marque (dial) el
+     * servicio ziti del share navega con la IP de este host.
      *
      * El target del share es vacío: el destino lo decide cada CONNECT del cliente
      * SOCKS (igual que `zrok share socks` no toma target).
      *
-     * Para shares públicos conviene añadir auth ([ShareOptions.basicAuth] o un
-     * [io.github.aldan9610.zrok.core.model.ShareOptions.permissionMode] "closed")
-     * para no dejar un proxy abierto.
+     * Los shares `socks` solo tienen sentido como privados (el frontend público
+     * de zrok habla HTTP, no SOCKS5), así que este método crea siempre un
+     * share privado; quien lo consume debe crear un access con
+     * [createAccess] y marcar el servicio.
      */
     suspend fun createSocksShare(
-        isPrivate: Boolean = false,
         options: ShareOptions = ShareOptions(),
     ): Share = createShare(
         BackendMode.SOCKS,
         "",
-        if (isPrivate) ShareMode.PRIVATE else ShareMode.PUBLIC,
+        ShareMode.PRIVATE,
         options,
     )
 
@@ -123,6 +123,11 @@ class ZrokManager internal constructor(
 
     /**
      * Crea un share arbitrario (caso general de los métodos de conveniencia).
+     *
+     * Los backends públicos válidos son `proxy`, `web`, `caddy` y `drive`
+     * (igual que `zrok2 share public`); `tcpTunnel`, `udpTunnel` y `socks`
+     * solo funcionan como shares privados, porque el frontend público de
+     * zrok solo sabe hablar HTTP(S).
      */
     suspend fun createShare(
         backendMode: BackendMode,
@@ -134,6 +139,14 @@ class ZrokManager internal constructor(
         val hasBasicAuth = options.basicAuth.isNotEmpty()
         val hasOauth = !options.oauthProvider.isNullOrBlank()
         require(!(hasBasicAuth && hasOauth)) { "basicAuth y oauthProvider son mutuamente excluyentes" }
+        if (shareMode == ShareMode.PUBLIC) {
+            require(
+                backendMode == BackendMode.PROXY ||
+                    backendMode == BackendMode.WEB ||
+                    backendMode == BackendMode.CADDY ||
+                    backendMode == BackendMode.DRIVE,
+            ) { "el backend '$backendMode' no se puede compartir en público; usa un share privado" }
+        }
 
         val authScheme = when {
             hasBasicAuth -> "basic"

@@ -6,6 +6,42 @@ usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Corregido
+
+- **Shares cerrados por defecto**: `ShareOptions.permissionMode` pasa de
+  `"open"` a `"closed"`, igual que el CLI oficial (`zrok2 share` crea shares
+  cerrados salvo `--open`). Antes, un share público de `web`/`drive` quedaba
+  accesible para cualquier cuenta de la instancia sin quererlo. Constantes
+  nuevas `SharePermission.OPEN`/`CLOSED`.
+- **`createSocksShare` siempre privado**: los shares `socks` públicos no son
+  consumibles (el frontend público de zrok habla HTTP, no SOCKS5), igual que
+  en el CLI oficial, donde `socks` solo está disponible en `share private`.
+  El parámetro `isPrivate` desaparece (era `false` por defecto).
+- **`startLocalAccess` bindea a 127.0.0.1**: antes el `ServerSocket`
+  escuchaba en todas las interfaces (`0.0.0.0`), exponiendo el puerto del
+  access a toda la red local del dispositivo. Ahora usa la loopback, como
+  `zrok access private` por defecto.
+- `createShare` rechaza backends no HTTP (`tcpTunnel`, `udpTunnel`, `socks`)
+  en shares públicos con `IllegalArgumentException`, igual que
+  `zrok2 share public` (solo acepta proxy/web/caddy/drive).
+
+### Añadido
+
+- **Plano de datos `proxy`**: `ZrokTunnel.hostProxy(shareToken, targetUrl)`
+  — reverse proxy HTTP sobre el stream ziti (request-line → forma de
+  origen, `Host` reescrito al target, `Connection: close`, body por
+  `Content-Length`), el equivalente reducido del backend Go
+  `endpoints/proxy`. Sin él, los shares `proxy` creados con el SDK no
+  servían tráfico: el frontend público reenvía por ziti y el host del
+  share es quien transporta los bytes.
+- **Plano de datos `web`**: `ZrokTunnel.hostWeb(shareToken, rootPath)` —
+  ficheros estáticos reutilizando el servidor HTTP del backend drive.
+- `ZrokEnvironment.checkClientVersion()`: declara `clientVersion: "v2.0"`
+  al controlador (`POST /clientVersionCheck`), como hace el SDK oficial de
+  Node al crear el cliente. Opt-in; llamar tras `enable` o `load`.
+- Especificación actualizada al tag **v2.0.12** del repositorio oficial
+  (sin cambios respecto a la v2.0.11 fijada antes; verificado con diff).
+
 ### Cambiado
 
 - Plano de datos actualizado a `org.openziti:ziti` 0.36.0 (antes 0.25.1) y

@@ -114,6 +114,17 @@ class ZrokEnvironment(
         apis.setAccountToken(null)
     }
 
+    /**
+     * Declara la versión de cliente en el controlador (`POST
+     * /clientVersionCheck` con `"v2.0"`), igual que hace el SDK oficial de
+     * Node al crear el cliente. Recomendado tras [enable] o [load]; falla
+     * con [ZrokApiException] si el controlador considera la versión
+     * incompatible.
+     */
+    suspend fun checkClientVersion() {
+        apis.checkClientVersion()
+    }
+
     /** Estado del entorno o [ZrokNotEnabledException] si no está habilitado. */
     fun requireState(): EnvironmentState =
         state ?: throw ZrokNotEnabledException()

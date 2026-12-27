@@ -1,6 +1,6 @@
 # Notas sobre la especificación OpenAPI de zrok
 
-Fuente fijada: [specs/zrok.yml](../specs/zrok.yml), descargada del tag **v2.0.11** del
+Fuente fijada: [specs/zrok.yml](../specs/zrok.yml), descargada del tag **v2.0.12** del
 repositorio oficial <https://github.com/openziti/zrok>. La especificación es **Swagger 2.0**
 (`info.version: 2.0.0`), con `basePath: /api/v2`.
 

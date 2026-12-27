@@ -1,7 +1,7 @@
 # zrok-kotlin-sdk
 
-[![Release](https://img.shields.io/github/v/release/aldan9610/zrok-kotlin-sdk?label=release)](https://github.com/aldan9610/zrok-kotlin-sdk/releases)
-[![Build](https://github.com/aldan9610/zrok-kotlin-sdk/actions/workflows/build.yml/badge.svg)](https://github.com/aldan9610/zrok-kotlin-sdk/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/reavermodels/zrok-kotlin-sdk?label=release)](https://github.com/reavermodels/zrok-kotlin-sdk/releases)
+[![Build](https://github.com/reavermodels/zrok-kotlin-sdk/actions/workflows/build.yml/badge.svg)](https://github.com/reavermodels/zrok-kotlin-sdk/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 SDK de **Kotlin/Android** para [zrok](https://github.com/openziti/zrok): compartición segura de
@@ -34,7 +34,7 @@ El SDK cubre las **dos capas** de zrok:
 
 | Módulo | Contenido |
 | --- | --- |
-| `specs/` | Especificación Swagger de zrok fijada al tag **v2.0.11** ([specs/zrok.yml](specs/zrok.yml)). |
+| `specs/` | Especificación Swagger de zrok fijada al tag **v2.0.12** ([specs/zrok.yml](specs/zrok.yml)). |
 | `zrok-api` | Cliente REST **generado automáticamente** con OpenAPI Generator 7.27.0 (kotlin / jvm-ktor / kotlinx-serialization). 6 APIs `suspend`, ~95 modelos `@Serializable`, auth `x-token` automática. |
 | `zrok-core` | Lógica de negocio: `ZrokEnvironment`, `ZrokManager`, `ZrokTunnel` y almacenes de estado (en memoria, fichero cifrado en disco, o el cifrado de Android). |
 | `zrok-android` | `EncryptedZrokStateStore` (EncryptedSharedPreferences) y `ZrokTunnelService` (ForegroundService con reconexión automática de red). |
@@ -55,7 +55,7 @@ El SDK cubre las **dos capas** de zrok:
 
 Añade el repositorio de [JitPack](https://jitpack.io) y la coordenada del módulo
 (la librería se publica por módulo; la versión es el tag del
-[release](https://github.com/aldan9610/zrok-kotlin-sdk/releases)):
+[release](https://github.com/reavermodels/zrok-kotlin-sdk/releases)):
 
 ```kotlin
 // settings.gradle.kts
@@ -63,18 +63,18 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
         google()
-        maven("https://jitpack.io") // com.github.aldan9610.zrok-kotlin-sdk
+        maven("https://jitpack.io") // com.github.reavermodels.zrok-kotlin-sdk
     }
 }
 
 // build.gradle.kts del módulo
 dependencies {
-    implementation("com.github.aldan9610.zrok-kotlin-sdk:zrok-android:v0.2.0")
+    implementation("com.github.reavermodels.zrok-kotlin-sdk:zrok-android:v0.3.0")
 }
 ```
 
-Alternativa sin Gradle: descarga el AAR (`zrok-android-v0.2.0.aar`) desde los
-assets del [release v0.2.0](https://github.com/aldan9610/zrok-kotlin-sdk/releases/tag/v0.2.0)
+Alternativa sin Gradle: descarga el AAR (`zrok-android-v0.3.0.aar`) desde los
+assets del [release v0.3.0](https://github.com/reavermodels/zrok-kotlin-sdk/releases/tag/v0.3.0)
 y ponlo en `libs/` (necesitarás añadir también sus dependencias transitivas:
 `ziti-android`, `security-crypto`, `coroutines-android` y Ktor).
 
@@ -128,7 +128,23 @@ Cada conexión que llegue por la red ziti se reenvía a `127.0.0.1:8080` con
 piping bidireccional (misma semántica que el backend `tcpTunnel` del SDK Go).
 
 Para exponer servicios web también hay `createProxyShare(url)` (público con
-URL `https://<token>.share.zrok.io`) y `createWebShare(ruta)`.
+URL `https://<token>.share.zrok.io`) y `createWebShare(ruta)`. Importante:
+el REST solo **registra** el share; los bytes los sirve el host, así que tras
+crear el share hay que abrir el lado de datos con el mismo `ZrokTunnel`:
+
+```kotlin
+val share = manager.createProxyShare("http://127.0.0.1:8080")
+val tunnel = ZrokTunnel(environment)
+tunnel.hostProxy(share.token, "http://127.0.0.1:8080")   // reverse proxy HTTP
+// o para ficheros estáticos:
+val webShare = manager.createWebShare("/ruta/al/dir")
+tunnel.hostWeb(webShare.token, "/ruta/al/dir")            // HTTP + WebDAV
+```
+
+Los shares se crean **cerrados** (`permissionMode: closed`, como el CLI
+oficial `zrok2`): solo pueden consumirlos las cuentas de
+`ShareOptions.accessGrants`. Pasa `ShareOptions(permissionMode =
+SharePermission.OPEN)` para el comportamiento antiguo.
 
 ### 4. Consumir un share privado (lado cliente)
 
@@ -262,20 +278,49 @@ auth RFC 1929, rechazo de BIND), el túnel UDP con framing de prefijo de
 longitud (ida y vuelta + flujos independientes) y el servidor WebDAV del
 backend drive (PROPFIND, GET, PUT, MKCOL, DELETE, path traversal).
 
-## Novedades de v0.2.0
+## Novedades de v0.3.0
 
-Además del `tcpTunnel`/`proxy`/`web` de v0.1, el plano de datos transporta
-tres backends más:
+Además del `tcpTunnel` de v0.1, el plano de datos transporta los demás
+backends y los shares se crean cerrados por defecto, igual que el CLI oficial:
+
+### Proxy y Web — el lado de datos que faltaba
+
+`proxy` y `web` siempre tuvieron fachada REST (`createProxyShare`,
+`createWebShare`), pero el SDK no servía los bytes: el endpoint público
+quedaba registrado sin nadie escuchando en el servicio ziti. Ahora
+`ZrokTunnel` trae los hosts correspondientes:
+
+```kotlin
+val share = manager.createProxyShare("http://127.0.0.1:8080")
+tunnel.hostProxy(share.token, "http://127.0.0.1:8080")   // reverse proxy HTTP
+
+val web = manager.createWebShare("/ruta/al/dir")
+tunnel.hostWeb(web.token, "/ruta/al/dir")               // ficheros estáticos
+```
+
+`hostProxy` reescribe la request-line a forma de origen, sustituye el
+`Host` por el del target y copia el body por `Content-Length`, con
+`Connection: close` (lo que el frontend público de zrok espera del backend;
+el TLS lo termina el frontend). En Android:
+`ZrokTunnelService.startProxyTunnel` / `startWebTunnel`.
+
+### Shares cerrados por defecto
+
+`ShareOptions.permissionMode` ahora es `"closed"` (antes `"open"`), igual
+que el CLI oficial: solo consumen el share las cuentas de
+`ShareOptions.accessGrants`. Constantes nuevas en `SharePermission`.
 
 ### SOCKS5 — comparte la IP del dispositivo
 
 El backend `socks` expone un proxy SOCKS5 (RFC 1928, solo CONNECT) cuya
-salida es la red del host que comparte. Un navegador remoto que use el
-endpoint del share como proxy SOCKS5 navega con la IP de este dispositivo.
+salida es la red del host que comparte. Quien consume el share navega con la
+IP de este dispositivo. Los shares `socks` son siempre **privados** (el
+frontend público de zrok solo habla HTTP, no SOCKS5): el cliente crea un
+access con el token y marca (dial) el servicio.
 
 ```kotlin
-val share = manager.createSocksShare(isPrivate = false)        // share público
-tunnel.hostSocks(share.token, username = "u", password = "p")  // auth RFC 1929 opcional
+val share = manager.createSocksShare()                       // share privado
+tunnel.hostSocks(share.token, username = "u", password = "p") // auth RFC 1929 opcional
 ```
 
 En Android, `ZrokTunnelService.startSocksTunnel(context, share.token, user, pass)`
@@ -309,9 +354,11 @@ manager.createDriveShare("/data/docs", isPrivate = false)
 tunnel.hostDrive(share.token, "/data/docs")
 ```
 
-`ZrokTunnelService.startDriveTunnel(context, share.token, rootPath)`.
+`ZrokTunnelService.startDriveTunnel(context, share.token, rootPath)`,
+y para proxy/web: `ZrokTunnelService.startProxyTunnel(context, share.token, targetUrl)`
+/ `startWebTunnel(context, share.token, rootPath)`.
 
-## Límites actuales (v0.2)
+## Límites actuales (v0.3)
 
 - **UDP público**: el SDK Go de zrok confía en que el ziti-go-sdk preserva los
   límites de datagrama en `Read`/`Write` del `net.Conn` ziti. ziti-jvm
@@ -323,8 +370,14 @@ tunnel.hostDrive(share.token, "/data/docs")
   público cuyo host enfrente al frontend público de zrok requiere el binario
   Go `zrok` como host (el frontend público envía datagramas con el framing
   nativo de ziti). Es una limitación de ziti-jvm, no del protocolo zrok.
+- **Proxy/web**: el reverse proxy de `hostProxy` no es Caddy: no reescribe
+  respuestas, no hace health-checks y cierra cada conexión tras la respuesta
+  (`Connection: close`), que es lo que el frontend público de zrok espera del
+  backend. `web`/`drive` comparten el servidor HTTP/1.0 (una petición por
+  conexión ziti).
 - **SOCKS5**: solo el comando CONNECT (lo que usa un navegador para HTTP/HTTPS).
-  BIND y UDP ASSOCIATE se rechazan con `commandNotSupported`.
+  BIND y UDP ASSOCIATE se rechazan con `commandNotSupported`. Los shares
+  `socks` son siempre privados (el frontend público solo habla HTTP).
 - **Drive**: sin bloqueos WebDAV (LOCK/UNLOCK); los clientes caen a modo sin
   bloqueos. Una petición HTTP por conexión ziti (estilo HTTP/1.0).
 - `caddy` sigue siendo solo REST (no hay plano de datos); no se planea.

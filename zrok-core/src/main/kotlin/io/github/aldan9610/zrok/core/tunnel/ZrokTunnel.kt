@@ -6,6 +6,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -57,6 +59,44 @@ class ZrokTunnel(
             endpoints.add(it)
             it.onClosed { endpoints.remove(it) }
         }
+    }
+
+    /**
+     * Lado host de un share `proxy` (público o privado): escucha en el
+     * servicio ziti del share y actúa como reverse proxy HTTP hacia
+     * [targetUrl] (p. ej. `http://127.0.0.1:8080`). Sin este bind el
+     * endpoint del share no puede alcanzar el servicio local: el frontend
+     * público de zrok solo termina el TLS y reenvía por ziti; los bytes los
+     * sirve este host del share (igual que `zrok2 share public` ejecuta el
+     * backend proxy en el mismo proceso).
+     *
+     * Usar junto a `ZrokManager.createProxyShare(...)`:
+     * ```kotlin
+     * val share = manager.createProxyShare("http://127.0.0.1:8080")
+     * tunnel.hostProxy(share.token, "http://127.0.0.1:8080")
+     * ```
+     */
+    fun hostProxy(shareToken: String, targetUrl: String): ZrokProxyServer {
+        val server = gateway().host(shareToken)
+        return ZrokProxyServer(server, targetUrl, scope).also { endpoints.add(it) }
+    }
+
+    /** Como [hostProxy] tomando el target del propio [share]. */
+    fun hostProxy(share: Share): ZrokProxyServer {
+        val target = requireNotNull(share.target) { "el share no tiene target (URL http(s)://)" }
+        return hostProxy(share.token, target)
+    }
+
+    /**
+     * Lado host de un share `web`: sirve ficheros estáticos de [rootPath]
+     * sobre el servicio ziti del share (HTTP plano hacia el frontend de
+     * zrok, igual que el backend `web` del CLI).
+     */
+    fun hostWeb(shareToken: String, rootPath: String): ZrokDriveServer {
+        // ZrokDriveServer ya habla HTTP sobre el stream ziti; el backend
+        // `drive` de zrok es el mismo servidor WebDAV con el modo web
+        // (GET de ficheros) activo.
+        return hostDrive(shareToken, rootPath)
     }
 
     /**
@@ -142,9 +182,14 @@ class ZrokTunnel(
      * conexión hacia el servicio ziti del share privado. Devuelve el access
      * local, cuyo [ZrokLocalAccess.localPort] es el puerto al que debe conectarse
      * la aplicación.
+     *
+     * El listener se bindea a la loopback (127.0.0.1), igual que
+     * `zrok access private` por defecto: el endpoint local no debe quedar
+     * expuesto al resto de la red del dispositivo.
      */
     fun startLocalAccess(shareToken: String, localPort: Int = 0): ZrokLocalAccess {
-        val serverSocket = ServerSocket(localPort)
+        val serverSocket = ServerSocket()
+        serverSocket.bind(InetSocketAddress(InetAddress.getLoopbackAddress(), localPort))
         val access = ZrokLocalAccess(serverSocket.localPort, serverSocket, { gateway().dial(shareToken) }, scope)
         endpoints.add(access)
         return access

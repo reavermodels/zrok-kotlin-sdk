@@ -140,17 +140,16 @@ class MainActivity : AppCompatActivity() {
         val pass = findViewById<EditText>(R.id.socks_pass).text.toString()
         lifecycleScope.launch {
             try {
-                // Share SOCKS público: el navegador remoto apunta al endpoint
-                // del share como proxy SOCKS5 y su tráfico sale con la IP de
-                // este dispositivo. La auth (opcional) va a nivel SOCKS5
-                // (RFC 1929), gestionada por ZrokSocksServer — no en el
-                // frontend de zrok (que es para HTTP).
-                val share = m.createSocksShare(isPrivate = false)
+                // Share SOCKS privado: quien lo consume crea un access con
+                // este token (o un tercero de confianza) y marca el servicio
+                // ziti. La auth (opcional) va a nivel SOCKS5 (RFC 1929),
+                // gestionada por ZrokSocksServer — no en el frontend de zrok
+                // (que es para HTTP; por eso los shares socks son privados).
+                val share = m.createSocksShare()
                 currentShare = share
                 ZrokTunnelService.startSocksTunnel(this@MainActivity, share.token, user, pass)
-                val endpoints = share.frontendEndpoints.joinToString("\n").ifEmpty { share.token }
-                socksInfo.text = "Proxy SOCKS5 público:\n$endpoints\n" +
-                    "Configura ese host:puerto como proxy SOCKS5 en el navegador del dispositivo remoto."
+                socksInfo.text = "Proxy SOCKS5 privado:\n${share.token}\n" +
+                    "Comparte este token de confianza: el access remoto marca (dial) el servicio y su tráfico sale con la IP de este dispositivo."
                 toast("Share SOCKS creado: ${share.token}")
             } catch (t: Throwable) {
                 toast("Error al compartir SOCKS: ${t.message}")

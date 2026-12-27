@@ -54,10 +54,20 @@ data class Access(
     val backendMode: BackendMode? = null,
 )
 
+/** Modos de permisos de un share (igual que el CLI oficial `zrok2`). */
+object SharePermission {
+    const val OPEN = "open"
+    const val CLOSED = "closed"
+}
+
 /** Opciones avanzadas al crear un share. */
 data class ShareOptions(
-    /** Modo de permisos del share: "open" (cualquiera con el token) o "closed" (solo grants). */
-    val permissionMode: String = "open",
+    /**
+     * Modo de permisos del share: "open" (cualquiera con el token) o "closed"
+     * (solo grants). Por defecto "closed", igual que el CLI oficial (`zrok2
+     * share` crea shares cerrados salvo que se pase `--open`).
+     */
+    val permissionMode: String = SharePermission.CLOSED,
     /** Token personalizado para shares privados. */
     val privateShareToken: String? = null,
     /** Autenticación básica en el frontend público. */

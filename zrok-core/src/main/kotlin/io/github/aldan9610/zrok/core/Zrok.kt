@@ -24,4 +24,12 @@ object Zrok {
 
     /** Nombre del esquema de seguridad de la API (apiKey en cabecera `x-token`). */
     const val SECURITY_SCHEME: String = "key"
+
+    /**
+     * Versión de cliente que se declara en `POST /clientVersionCheck`, igual
+     * que hacen los SDK oficiales (el SDK de Node envía "v2.0" en cada
+     * arranque). El controlador puede rechazar clientes fuera de las
+     * versiones soportadas.
+     */
+    const val CLIENT_VERSION: String = "v2.0"
 }

@@ -21,6 +21,7 @@ import io.github.aldan9610.zrok.core.ZrokConfig
 import io.github.aldan9610.zrok.core.ZrokEnvironment
 import io.github.aldan9610.zrok.core.tunnel.ZrokDriveServer
 import io.github.aldan9610.zrok.core.tunnel.ZrokLocalAccess
+import io.github.aldan9610.zrok.core.tunnel.ZrokProxyServer
 import io.github.aldan9610.zrok.core.tunnel.ZrokSocksServer
 import io.github.aldan9610.zrok.core.tunnel.ZrokTunnel
 import io.github.aldan9610.zrok.core.tunnel.ZrokTunnelServer
@@ -81,6 +82,7 @@ class ZrokTunnelService : LifecycleService() {
     private var udpServer: ZrokUdpTunnelServer? = null
     private var udpAccess: ZrokUdpTunnelAccess? = null
     private var driveServer: ZrokDriveServer? = null
+    private var proxyServer: ZrokProxyServer? = null
 
     private var mode = MODE_HOST
     private var shareToken: String? = null
@@ -90,6 +92,7 @@ class ZrokTunnelService : LifecycleService() {
     private var socksUser: String? = null
     private var socksPass: String? = null
     private var driveRoot: String? = null
+    private var proxyTarget: String? = null
     private var channelId = DEFAULT_CHANNEL_ID
     private var channelName = DEFAULT_CHANNEL_NAME
 
@@ -116,6 +119,7 @@ class ZrokTunnelService : LifecycleService() {
         socksUser = intent.getStringExtra(EXTRA_SOCKS_USER)
         socksPass = intent.getStringExtra(EXTRA_SOCKS_PASS)
         driveRoot = intent.getStringExtra(EXTRA_DRIVE_ROOT)
+        proxyTarget = intent.getStringExtra(EXTRA_PROXY_TARGET)
         channelId = intent.getStringExtra(EXTRA_CHANNEL_ID) ?: DEFAULT_CHANNEL_ID
         channelName = intent.getStringExtra(EXTRA_CHANNEL_NAME) ?: DEFAULT_CHANNEL_NAME
 
@@ -178,6 +182,14 @@ class ZrokTunnelService : LifecycleService() {
                 val root = requireNotNull(driveRoot) { "falta EXTRA_DRIVE_ROOT" }
                 driveServer = zrokTunnel.hostDrive(token, root)
             }
+            MODE_PROXY -> {
+                val target = requireNotNull(proxyTarget) { "falta EXTRA_PROXY_TARGET" }
+                proxyServer = zrokTunnel.hostProxy(token, target)
+            }
+            MODE_WEB -> {
+                val root = requireNotNull(driveRoot) { "falta EXTRA_DRIVE_ROOT" }
+                driveServer = zrokTunnel.hostWeb(token, root)
+            }
         }
         return zrokTunnel
     }
@@ -238,6 +250,7 @@ class ZrokTunnelService : LifecycleService() {
         runCatching { udpServer?.close() }
         runCatching { udpAccess?.close() }
         runCatching { driveServer?.close() }
+        runCatching { proxyServer?.close() }
         runCatching { tunnel?.close() }
         server = null
         access = null
@@ -245,6 +258,7 @@ class ZrokTunnelService : LifecycleService() {
         udpServer = null
         udpAccess = null
         driveServer = null
+        proxyServer = null
         tunnel = null
     }
 
@@ -300,6 +314,8 @@ class ZrokTunnelService : LifecycleService() {
         MODE_UDP_HOST -> "udp-host $token"
         MODE_UDP_ACCESS -> "udp-access $token"
         MODE_DRIVE -> "drive $token"
+        MODE_PROXY -> "proxy $token"
+        MODE_WEB -> "web $token"
         else -> "host $token"
     }
 
@@ -335,6 +351,7 @@ class ZrokTunnelService : LifecycleService() {
         const val EXTRA_SOCKS_USER = "io.github.aldan9610.zrok.android.EXTRA_SOCKS_USER"
         const val EXTRA_SOCKS_PASS = "io.github.aldan9610.zrok.android.EXTRA_SOCKS_PASS"
         const val EXTRA_DRIVE_ROOT = "io.github.aldan9610.zrok.android.EXTRA_DRIVE_ROOT"
+        const val EXTRA_PROXY_TARGET = "io.github.aldan9610.zrok.android.EXTRA_PROXY_TARGET"
         const val EXTRA_CHANNEL_ID = "io.github.aldan9610.zrok.android.EXTRA_CHANNEL_ID"
         const val EXTRA_CHANNEL_NAME = "io.github.aldan9610.zrok.android.EXTRA_CHANNEL_NAME"
 
@@ -346,6 +363,8 @@ class ZrokTunnelService : LifecycleService() {
         const val MODE_UDP_HOST = 3
         const val MODE_UDP_ACCESS = 4
         const val MODE_DRIVE = 5
+        const val MODE_PROXY = 6
+        const val MODE_WEB = 7
 
         const val DEFAULT_CHANNEL_ID = "zrok_tunnel"
         const val DEFAULT_CHANNEL_NAME = "Túnel zrok"
@@ -471,6 +490,48 @@ class ZrokTunnelService : LifecycleService() {
                 .putExtra(EXTRA_MODE, MODE_DRIVE)
                 .putExtra(EXTRA_SHARE_TOKEN, shareToken)
                 .putExtra(EXTRA_DRIVE_ROOT, driveRoot)
+                .putExtra(EXTRA_CHANNEL_ID, channelId)
+                .putExtra(EXTRA_CHANNEL_NAME, channelName)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        /**
+         * Lanza el servicio en modo proxy: reverse proxy HTTP hacia
+         * [targetUrl] (p. ej. `http://127.0.0.1:8080`) a través del share.
+         * Úsalo tras `ZrokManager.createProxyShare`: sin el lado de datos el
+         * endpoint del share no sirve tráfico.
+         */
+        fun startProxyTunnel(
+            context: Context,
+            shareToken: String,
+            targetUrl: String,
+            channelId: String = DEFAULT_CHANNEL_ID,
+            channelName: String = DEFAULT_CHANNEL_NAME,
+        ) {
+            val intent = baseIntent(context)
+                .putExtra(EXTRA_MODE, MODE_PROXY)
+                .putExtra(EXTRA_SHARE_TOKEN, shareToken)
+                .putExtra(EXTRA_PROXY_TARGET, targetUrl)
+                .putExtra(EXTRA_CHANNEL_ID, channelId)
+                .putExtra(EXTRA_CHANNEL_NAME, channelName)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        /**
+         * Lanza el servicio en modo web: ficheros estáticos de [webRoot]
+         * sobre el servicio ziti del share.
+         */
+        fun startWebTunnel(
+            context: Context,
+            shareToken: String,
+            webRoot: String,
+            channelId: String = DEFAULT_CHANNEL_ID,
+            channelName: String = DEFAULT_CHANNEL_NAME,
+        ) {
+            val intent = baseIntent(context)
+                .putExtra(EXTRA_MODE, MODE_WEB)
+                .putExtra(EXTRA_SHARE_TOKEN, shareToken)
+                .putExtra(EXTRA_DRIVE_ROOT, webRoot)
                 .putExtra(EXTRA_CHANNEL_ID, channelId)
                 .putExtra(EXTRA_CHANNEL_NAME, channelName)
             ContextCompat.startForegroundService(context, intent)

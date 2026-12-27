@@ -64,6 +64,21 @@ internal class ZrokApis(
         }
     }
 
+    /**
+     * Envía `POST /clientVersionCheck` con [Zrok.CLIENT_VERSION], como hace el
+     * SDK oficial de Node al crear el cliente. Es opt-in (las apps lo llaman
+     * tras `enable`/`load` si quieren que el controlador registre o valide
+     * la versión); falla con [io.github.aldan9610.zrok.core.ZrokApiException]
+     * si el controlador rechaza la versión.
+     */
+    suspend fun checkClientVersion() {
+        metadata.clientVersionCheck(
+            io.github.aldan9610.zrok.api.models.ClientVersionCheckRequest(
+                clientVersion = Zrok.CLIENT_VERSION,
+            ),
+        ).ensureSuccess()
+    }
+
     fun requireAccountToken(): String =
         requireNotNull(accountToken.get()) {
             "no hay token de cuenta: usa ZrokEnvironment.enable(accountToken = ...) o ZrokEnvironment.load()"
